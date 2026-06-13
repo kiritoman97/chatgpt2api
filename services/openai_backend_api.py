@@ -148,6 +148,15 @@ class OpenAIBackendAPI:
     - 协议兼容转换放在 `services.protocol`
     """
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+    def close(self) -> None:
+        self.session.close()
+
     def __init__(self, access_token: str = "") -> None:
         """初始化后端客户端。
 

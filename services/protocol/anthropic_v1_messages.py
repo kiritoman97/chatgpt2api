@@ -109,8 +109,9 @@ def preprocess_payload(payload: dict[str, object], text_mapper: Callable[[str], 
 
 def message_request(body: dict[str, Any]) -> MessageRequest:
     payload = preprocess_payload(dict(body))
+    backend = OpenAIBackendAPI(access_token=account_service.get_text_access_token())
     return MessageRequest(
-        backend=OpenAIBackendAPI(access_token=account_service.get_text_access_token()),
+        backend=backend,
         messages=normalize_messages(payload.get("messages"), payload.get("system")),
         model=str(payload.get("model") or "auto").strip() or "auto",
         tools=payload.get("tools"),
