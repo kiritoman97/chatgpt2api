@@ -92,12 +92,18 @@ def start_limited_account_watcher(stop_event: Event) -> Thread:
                 expiring_token_set = set(expiring_tokens)
                 keepalive_tokens = [token for token in keepalive_tokens if token not in expiring_token_set]
                 if tokens:
-                    print(
-                        "[account-watcher] checking "
-                        f"{len(limited_tokens)} limited accounts, "
-                        f"{len(expiring_tokens)} expiring access tokens"
-                    )
-                    account_service.refresh_accounts(tokens)
+                    if not account_service.acquire_refresh_lock():
+                        print("[account-watcher] refresh already in progress, skipping")
+                    else:
+                        print(
+                            "[account-watcher] checking "
+                            f"{len(limited_tokens)} limited accounts, "
+                            f"{len(expiring_tokens)} expiring access tokens"
+                        )
+                        try:
+                            account_service.refresh_accounts(tokens)
+                        finally:
+                            account_service.release_refresh_lock()
                 if keepalive_tokens:
                     print(f"[account-watcher] keepalive {len(keepalive_tokens)} refresh tokens")
                     result = account_service.keepalive_refresh_tokens(keepalive_tokens)

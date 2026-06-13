@@ -249,23 +249,31 @@ def create_router() -> APIRouter:
     @router.post("/api/accounts/refresh")
     async def refresh_accounts(body: AccountRefreshRequest, authorization: str | None = Header(default=None)):
         require_admin(authorization)
-        access_tokens = [str(token or "").strip() for token in body.access_tokens if str(token or "").strip()]
-        if not access_tokens:
-            access_tokens = account_service.list_tokens()
-        if not access_tokens:
-            raise HTTPException(status_code=400, detail={"error": "access_tokens is required"})
+        if not account_service.acquire_refresh_lock():
+            raise HTTPException(status_code=429, detail={"error": "Refresh is already in progress. Please wait."})
+        try:
+            access_tokens = [str(token or "").strip() for token in body.access_tokens if str(token or "").strip()]
+            if not access_tokens:
+                access_tokens = account_service.list_tokens()
+            if not access_tokens:
+                raise HTTPException(status_code=400, detail={"error": "access_tokens is required"})
 
-        progress_id = str(uuid.uuid4())
+            progress_id = str(uuid.uuid4())
 
-        async def _do_refresh():
-            try:
-                await run_in_threadpool(account_service.refresh_accounts, access_tokens, progress_id)
-            except Exception as e:
-                account_service.finish_refresh_progress(progress_id, error=str(e))
+            async def _do_refresh():
+                try:
+                    await run_in_threadpool(account_service.refresh_accounts, access_tokens, progress_id)
+                except Exception as e:
+                    account_service.finish_refresh_progress(progress_id, error=str(e))
+                finally:
+                    account_service.release_refresh_lock()
 
-        asyncio.create_task(_do_refresh())
+            asyncio.create_task(_do_refresh())
 
-        return {"progress_id": progress_id}
+            return {"progress_id": progress_id}
+        except Exception:
+            account_service.release_refresh_lock()
+            raise
 
     @router.get("/api/accounts/refresh/progress/{progress_id}")
     async def get_refresh_progress(progress_id: str, authorization: str | None = Header(default=None)):

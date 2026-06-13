@@ -50,6 +50,7 @@ class AccountService:
         self.storage = storage_backend
         self._lock = Lock()
         self._token_refresh_lock = Lock()
+        self._refresh_running_lock = Lock()
         self._image_slot_condition = Condition(self._lock)
         self._index = 0
         self._accounts = self._load_accounts()
@@ -1418,6 +1419,17 @@ class AccountService:
         with self._relogin_progress_lock:
             self._relogin_progress.pop(progress_id, None)
 
+    def acquire_refresh_lock(self) -> bool:
+        """Try to acquire the refresh lock. Returns True if acquired."""
+        return self._refresh_running_lock.acquire(blocking=False)
+
+    def release_refresh_lock(self) -> None:
+        """Release the refresh lock."""
+        try:
+            self._refresh_running_lock.release()
+        except RuntimeError:
+            pass
+
     def refresh_accounts(self, access_tokens: list[str], progress_id: str | None = None) -> dict[str, Any]:
         access_tokens = list(dict.fromkeys(token for token in access_tokens if token))
         if not access_tokens:
@@ -1429,7 +1441,7 @@ class AccountService:
 
         refreshed = 0
         errors = []
-        max_workers = min(10, len(access_tokens))
+        max_workers = min(5, len(access_tokens))
 
         if progress_id:
             self.init_refresh_progress(progress_id, len(access_tokens))

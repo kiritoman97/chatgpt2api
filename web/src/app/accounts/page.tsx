@@ -43,10 +43,12 @@ import {
 import {
   deleteAccounts,
   fetchAccounts,
+  fetchRefreshProgress,
   refreshAccounts,
   updateAccount,
   type Account,
   type AccountStatus,
+  type RefreshProgressResponse,
 } from "@/lib/api";
 import { useAuthGuard } from "@/lib/use-auth-guard";
 import { cn } from "@/lib/utils";
@@ -294,16 +296,29 @@ function AccountsPageContent() {
 
     setIsRefreshing(true);
     try {
-      const data = await refreshAccounts(accessTokens);
-      setAccounts(data.items);
-      setSelectedIds((prev) => prev.filter((id) => data.items.some((item) => item.access_token === id)));
-      if (data.errors.length > 0) {
-        const firstError = data.errors[0]?.error;
-        toast.error(
-          `Refreshed ${data.refreshed}, failed ${data.errors.length}${firstError ? `, first error: ${firstError}` : ""}`,
-        );
-      } else {
-        toast.success(`Refreshed ${data.refreshed} accounts`);
+      const { progress_id } = await refreshAccounts(accessTokens);
+      let result: RefreshProgressResponse | null = null;
+      while (true) {
+        await new Promise((r) => setTimeout(r, 1000));
+        result = await fetchRefreshProgress(progress_id);
+        if (result.done || result.error) break;
+      }
+      if (result.error) {
+        toast.error(`Refresh failed: ${result.error}`);
+        return;
+      }
+      const data = result.result;
+      if (data) {
+        setAccounts(data.items);
+        setSelectedIds((prev) => prev.filter((id) => data.items.some((item) => item.access_token === id)));
+        if (data.errors.length > 0) {
+          const firstError = data.errors[0]?.error;
+          toast.error(
+            `Refreshed ${data.refreshed}, failed ${data.errors.length}${firstError ? `, first error: ${firstError}` : ""}`,
+          );
+        } else {
+          toast.success(`Refreshed ${data.refreshed} accounts`);
+        }
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to refresh accounts";

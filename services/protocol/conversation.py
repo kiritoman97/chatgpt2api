@@ -671,14 +671,13 @@ def conversation_events(
     yield from iter_conversation_payloads(payloads, history_text, history_messages)
 
 
-def text_backend() -> OpenAIBackendAPI:
-    backend = OpenAIBackendAPI(access_token=account_service.get_text_access_token())
-    return backend
+def text_backend() -> str:
+    return account_service.get_text_access_token()
 
 
-def stream_text_deltas(backend: OpenAIBackendAPI, request: ConversationRequest) -> Iterator[str]:
+def stream_text_deltas(backend: OpenAIBackendAPI | str, request: ConversationRequest) -> Iterator[str]:
     attempted_tokens: set[str] = set()
-    token = getattr(backend, "access_token", "")
+    token = getattr(backend, "access_token", "") if isinstance(backend, OpenAIBackendAPI) else backend
     emitted = False
     while True:
         if token and token in attempted_tokens:
